@@ -1,0 +1,20 @@
+app:
+  host: ${HOST:-127.0.0.1}
+  port: ${PORT:-8765}
+  database: ${DATABASE_PATH:-data/development.sqlite3}
+  log_level: ${LOG_LEVEL:-INFO}
+  server_url: ${SERVER_URL:-http://127.0.0.1:8765}
+  node_id: ${NODE_ID:-mac-worker}
+  heartbeat_seconds: 15
+  query_delay_seconds: 5
+  offline_seconds: 60
+  lease_seconds: 180
+  task_ttl_seconds: 3600
+  verification_max_age_seconds: 1800
+  max_attempts: 3
+  scheduler_seconds: 5
+  monthly_request_budget: 200
+  api_token: ${API_TOKEN:-}
+  serpapi_key: ${SERPAPI_KEY:-}
+  feishu_webhook: ${FEISHU_WEBHOOK:-}
+  notification_dry_run: ${NOTIFICATION_DRY_RUN:-true}

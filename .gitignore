@@ -1,0 +1,27 @@
+.venv/
+.conda/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.vscode/
+common.env
+*.env
+!*.env.example
+data/
+logs/
+.runtime/
+*.sqlite*
+.DS_Store
+._*
+Thumbs.db
+Desktop.ini
+build/
+dist/
+
+# 从其他项目复制的本地参考资料，不属于 FlightRadar 发布内容。
+docs/启动窗口使用说明.md
+docs/多资料库使用说明.md
+docs/更新记录_2026-12-15.md
+docs/更新记录_2026-12-15_多资料库与启动器.md
