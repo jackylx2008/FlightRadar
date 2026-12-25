@@ -11,6 +11,7 @@ common.env
 !*.env.example
 data/
 logs/
+output/
 .runtime/
 *.sqlite*
 .DS_Store

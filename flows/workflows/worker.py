@@ -12,7 +12,7 @@ async def run_worker(context):
     settings = context.settings
     logger = get_logger(__name__)
     headers = {"Authorization": f"Bearer {settings.api_token}"} if settings.api_token else {}
-    node = {"node_id": settings.node_id, "channels": ["serpapi"] if settings.serpapi_key else []}
+    node = {"node_id": settings.node_id, "channels": ["serpapi"] if settings.serpapi_enabled and settings.serpapi_key else []}
     async with httpx.AsyncClient(base_url=settings.server_url, headers=headers, timeout=20) as server:
         async with httpx.AsyncClient(timeout=90) as external:
             async def heartbeat():

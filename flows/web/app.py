@@ -89,6 +89,8 @@ def create_app(context: Context):
 
     @app.post("/api/strategies/{strategy_id}/run", dependencies=protected)
     def run(strategy_id: str):
+        if not settings.serpapi_enabled:
+            return {"task_ids": [], "message": "公开接口调研中，自动采集尚未接通"}
         try:
             return {"task_ids": store.enqueue(strategy_id, settings, manual=True)}
         except ValueError as exc:
@@ -98,10 +100,14 @@ def create_app(context: Context):
     def status():
         result = store.snapshot(settings.offline_seconds)
         result["channels"] = [{"name": "serpapi", "capability": "往返日历候选",
-                               "verification": "销售页核验尚未接入"}]
+                               "enabled": settings.serpapi_enabled,
+                               "verification": "已按用户要求停用；历史适配器仅保留源码"}]
         online_nodes = [node for node in result["nodes"] if node["online"]]
         capable = [node for node in online_nodes if "serpapi" in json.loads(node["channels"])]
-        if capable:
+        if not settings.serpapi_enabled:
+            capable = []
+            collection = {"state": "research", "message": "SerpApi 已停用。公开接口调研中，自动采集尚未接通"}
+        elif capable:
             collection = {"state": "ready", "message": "采集节点已就绪，可查询往返日历候选"}
         elif online_nodes:
             collection = {"state": "missing_key", "message": "采集节点在线，但未配置 SERPAPI_KEY；查询任务将等待"}

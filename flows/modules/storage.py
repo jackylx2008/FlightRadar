@@ -75,6 +75,8 @@ class Store:
         return strategy_id
 
     def enqueue(self, strategy_id, settings, manual=False):
+        if not settings.serpapi_enabled:
+            return []
         now = time.time()
         with self.connect() as db:
             row = db.execute("SELECT * FROM strategies WHERE id=?", (strategy_id,)).fetchone()
@@ -120,6 +122,8 @@ class Store:
                        (settings.max_attempts, now))
 
     def claim(self, node, settings):
+        if not settings.serpapi_enabled:
+            return None
         self.reap(settings)
         now = time.time()
         with self.connect() as db:

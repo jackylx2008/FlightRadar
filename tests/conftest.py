@@ -9,7 +9,7 @@ from flows.modules.storage import Store
 
 @pytest.fixture
 def context(tmp_path):
-    return Context(tmp_path, Settings(database=tmp_path / "test.sqlite3", api_token="test-token"))
+    return Context(tmp_path, Settings(database=tmp_path / "test.sqlite3", api_token="test-token", serpapi_enabled=True))
 
 
 @pytest.fixture

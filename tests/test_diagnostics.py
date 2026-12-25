@@ -77,3 +77,23 @@ def test_retry_api_auth_and_invalid_task(context):
         assert client.post('/api/tasks/missing/retry', json={}).status_code == 401
         client.headers['Authorization'] = 'Bearer test-token'
         assert client.post('/api/tasks/missing/retry', json={}).status_code == 409
+
+
+def test_discontinued_channel_never_queues_or_claims(context, strategy):
+    context.settings.serpapi_enabled = False
+    context.settings.serpapi_key = 'unused-test-key'
+    app = create_app(context)
+    store = app.state.store
+    sid = store.save_strategy(strategy)
+    store.heartbeat('old-worker', ['serpapi'])
+    assert store.enqueue(sid, context.settings, manual=True) == []
+    assert store.claim('old-worker', context.settings) is None
+    with TestClient(app) as client:
+        client.headers['Authorization'] = 'Bearer test-token'
+        response = client.get('/api/status').json()
+        assert response['collection']['state'] == 'research'
+        assert '已停用' in response['collection']['message']
+        assert '公开接口调研中' in response['collection']['message']
+        result = client.post(f'/api/strategies/{sid}/run', json={}).json()
+        assert result['task_ids'] == []
+        assert '尚未接通' in result['message']
