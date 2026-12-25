@@ -1,12 +1,35 @@
 # FlightRadar
 
+[文档总目录](docs/README.md) · [群晖 Docker 部署](docker/README.md) · [项目需求书](docs/01-需求与方案/项目需求书.md)
+
 面向个人出行的往返机票监控。群晖作为中心服务，Mac mini 经 HTTP 领取采集任务；Windows、手机和平板使用同一 Web 页面。
+
+**当前阶段（2026-12-25）**　先读[询价技术路线与飞书手机推送](docs/01-需求与方案/询价技术路线与飞书手机推送.md)。优先验证飞常准 MCP 和飞猪 FlyAI，再用 Mac mini 上的 OpenClaw 或 Hermes 操作浏览器核验重点行程。Python 负责筛选、核价和调度。项目继续排除 SerpApi。
+
+**手机提醒目标**　匹配行程通过完整往返全费用核验后，群晖通过飞书专用群推送手机卡片。默认无需等到降价，同一报价命中多条规则合并提醒。详见[需求书第 5 节](docs/01-需求与方案/项目需求书.md#5-飞书统一通知中心)。
 
 当前为 **0.1 开发首版**：已经实现策略管理、定时与手动任务、节点心跳、限时租约与恢复、幂等回传、月度请求预算、往返日历候选采集和报价核验规则。**尚未完成销售渠道实价核验、自动加入重点盯盘、多渠道、历史曲线、每日简报及飞书实际发送**，不能当作已完成全部 PRD 的生产系统。告警规则模块目前用于离线测试和预览，日历任务无法生成已核验报价。
 
+## 原有四个参考项目
+
+- [krisaruz/flight-monitor](https://github.com/krisaruz/flight-monitor)：初筛、预算、价格跟踪和通知编排。
+- [liuzhunai/flights_monitor](https://github.com/liuzhunai/flights_monitor)：分批查询、携程接口解析及中转筛选。
+- [dengmeiluan/ticket-monitoring](https://github.com/dengmeiluan/ticket-monitoring)：渠道能力、健康状态和同程国际往返接口线索。
+- [yuaoze/FlightScanner](https://github.com/yuaoze/FlightScanner)：独立渠道适配器、注册表和同程往返详情解析。
+
+源码快照见[12 月 21 日交接](docs/04-历史记录/2026-12-21-阶段决策与交接.md)。继续排除两张单程拼接。新增 [OpenCLI 携程适配器](https://github.com/jackwener/OpenCLI/blob/main/docs/adapters/browser/ctrip.md)作为浏览器操作参考，仍需独立核对返程与全部费用。
+
 ## 最近更新
 
-[2026-12-18 更新记录](docs/更新记录_2026-12-18.md)汇总首版实现、任务诊断与重试、验证结果及未完成项。
+[2026-12-25 文档整理与重构准备](docs/04-历史记录/2026-12-25-文档整理与重构准备.md)记录文档迁移、部署说明和测试结果。主分支为 `main`，后续重构使用 `refactor`。
+
+[询价技术路线与飞书手机推送](docs/01-需求与方案/询价技术路线与飞书手机推送.md)记录渠道优先级、实测步骤和手机验收场景。新方案尚未接入运行服务。
+
+[已知接口清单与 HTTP 验证](docs/02-渠道调研/2026-12-21-已知接口与HTTP验证.md)记录四个项目的接口边界和本轮同程访问受限样本。
+
+[Travelpayouts 配置与验证进度](docs/02-渠道调研/2026-12-23-Travelpayouts接口准备.md)记录下一条既有往返缓存接口、人工配置步骤及当前阻塞点。
+
+[2026-12-18 更新记录](docs/04-历史记录/2026-12-18-任务诊断.md)汇总首版实现、任务诊断与重试、验证结果及未完成项。
 
 - 页面支持新增、编辑、暂停、恢复策略与手动查询。
 - 系统状态区分无在线节点、节点缺少渠道密钥、采集就绪，任务显示具体查询条件和等待原因。
@@ -21,13 +44,13 @@
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements-dev.txt
 .venv/bin/python -m pip install --no-deps -e .
-cp common.env.example common.env
+test -f common.env || cp common.env.example common.env
 .venv/bin/python -m flows.standalone
 ```
 
 打开 http://127.0.0.1:8765 。此命令需持续运行，关闭终端进程或按 Ctrl+C 后该地址会停止服务；仅关闭浏览器页面不会停止服务。
 
-先保存策略；未设置 `SERPAPI_KEY` 时，节点仍显示在线，但不领取渠道任务，也不编造报价。页面显示具体等待原因，并区分无节点、节点缺少密钥和采集就绪。密钥应配置在采集机本地 `common.env`，保存后重启采集进程生效。令牌只存当前页面内存，刷新页面后重新输入。
+先保存策略。当前没有接通新的公开接口采集适配器，页面显示“公开接口调研中 / 自动采集尚未接通”；点击立即查询会给出明确提示，不生成无效的 SerpApi 任务。此阶段不需要配置机票渠道 API 密钥。令牌只存当前页面内存，刷新页面后重新输入。
 
 单机模式固定使用 `data/standalone.sqlite3`、本机 HTTP 地址及通知预览，忽略正式数据库路径和远端中心地址。中心与采集由同一进程管理，按 Ctrl+C 退出。启动不会自动打开浏览器。
 
@@ -41,7 +64,7 @@ Windows 仅需浏览器。若要在 Windows 开发测试，以上解释器路径
 .venv/bin/python -m flows.server --config-file config.yaml
 ```
 
-采集节点在自己的 `common.env` 配置 `SERVER_URL`（群晖局域网地址）、相同的 `API_TOKEN`、独立 `NODE_ID` 和 `SERPAPI_KEY`，然后启动：
+采集节点在自己的 `common.env` 配置 `SERVER_URL`（群晖局域网地址）、相同的 `API_TOKEN`、独立 `NODE_ID` ，然后启动：
 
 ```bash
 .venv/bin/python -m flows.worker --config-file config.yaml
@@ -55,9 +78,25 @@ Windows 仅需浏览器。若要在 Windows 开发测试，以上解释器路径
 
 ## 数据源和价格口径
 
-首个适配器按 [SerpApi 往返日历文档](https://serpapi.com/google-flights-calendar-api)实现，使用 `type=1`、`date_range_start/end` 和 `round_trip_days`。每个出发机场 × 目的机场 × 停留天数生成一个任务，每次调用前向中心预留额度。额度统计是保守的请求次数上限，包含失败和缓存请求，不等于供应商实际账单。
+单次验证归档源码中的同程往返日历接口：
 
-首版建议使用明确机场对，如 PEK/HND。城市聚合代码暂未提供到供应商 kgmid 的映射；不能保证 TYO、OSA 等城市代码可直接查询。中转模式的日历只提供“一次以内”候选，精确一次中转、指定机场与换机场条件必须留待完整航段核验。
+```bash
+.venv/bin/python -m flows.probe_tongcheng --origin BJS --destination TYO --departure 2027-02-01 --returning 2027-02-08
+```
+
+参数是渠道城市码，不能作为 PEK/HND 机场报价；日期必须晚于当天。入口沿用 `config.yaml`、`common.env` 和统一日志，仅发一次 HTTP GET，不加载浏览器会话、不重试。诊断报告保存到被 Git 忽略的 `output/interface-probes/`，不写数据库或发送通知。退出码 0 只表示收到尚未核验的 JSON，1 表示请求失败或受限，2 表示参数错误。本轮结果为 HTTP 200 但业务拒绝访问，自动采集仍未接通。
+
+早期的 SerpApi 日历适配器已停用（`serpapi_enabled: false`）。浏览器询价已列入新阶段试验计划。首页可访问、出现往返表单或 HTTP 200 都不代表已取得目标日期的有效报价；未通过全费用核验的结果不得触发提醒。
+
+参考项目的 Travelpayouts / Aviasales 往返缓存接口也有独立验证入口：
+
+```bash
+.venv/bin/python -m flows.probe_travelpayouts --origin BJS --destination TYO --departure 2027-02-01 --returning 2027-02-08
+```
+
+在本机 `common.env` 配置 `TRAVELPAYOUTS_TOKEN`，或设置同名进程环境变量。令牌来自 Travelpayouts 账号的 Profile → API token；只需配置这一家。缺令牌时记录 `missing_token`、请求数 0，不联网。配置后仅发一次 GET，用请求头认证，不重试、不跟随跳转；诊断保存在 `output/interface-probes/`，包含返回数量与匹配去回日期、城市的记录数，不保存原始正文或预订链接。退出 0 代表收到缓存响应（包括空缓存），退出 1 表示缺令牌、受限或失败，退出 2 表示参数错误。空缓存不表示无票，匹配记录也不是已核验全费用报价；当前未将此接口接入调度、数据库或告警。
+
+首版建议使用明确机场对，如 PEK/HND。城市聚合代码暂未提供到供应商 kgmid 的映射；不能保证 TYO、OSA 等城市代码可直接查询。精确中转次数、指定机场和换机场条件必须用完整航段核验。
 
 候选报价始终是 `pending`。满足以下证据要求后，未来的销售渠道适配器才可产生 `verified`：同一完整往返产品、明确非拆票、公开可用票价、所有必付费用和支付条件已确认、完整双程航段、带时区的时间、销售方和核验证据。明确拆票为 `rejected`；其余未知或过期状态为 `pending`，不得进入有效历史最低价及告警。金额用 Decimal 保存，不用两张单程相加；行李额度未知时显示未知，行李需求与实际额度分别保存。
 
@@ -65,15 +104,7 @@ Windows 仅需浏览器。若要在 Windows 开发测试，以上解释器路径
 
 ## 部署文件
 
-群晖：编辑本地 `common.env` 的令牌，在项目根目录执行：
-
-```bash
-docker compose -f docker/compose.yaml up -d --build
-```
-
-使用本地 Docker 命名卷保存正式数据库与日志，服务异常或系统重启后自动恢复。只有中心容器可访问数据库。部署文件尚未在 DS1821+ 实机验证。
-
-Mac：`docker/worker.launchd.plist.example` 提供后台采集示例，替换其中路径后安装到本机 launchd。LaunchAgent 在用户登录后启动；要实现开机未登录即可运行，需按本机权限配置 LaunchDaemon、执行用户和网络环境。该模板尚未安装或实机验证。
+[群晖 Docker 部署与 Mac 采集节点](docker/README.md)包含首次配置、启动、健康检查、数据卷和排障步骤。当前部署模板尚未在 DS1821+ 和 Mac 开机自启环境完成实机验收。
 
 ## 验证
 
@@ -96,7 +127,7 @@ node --check flows/web/static/app.js
 
 如使用本机 Chrome，可用 `BROWSER_CHANNEL=chrome .venv/bin/python tests/browser_smoke.py`。
 
-截至 2026-12-18，43 项 pytest 测试和实际 Chrome 冒烟检查通过，Ruff、Python 编译和 JavaScript 语法检查通过。测试过程中有一项上游 Starlette TestClient 关于 httpx 的弃用提示，尚未影响测试执行。Windows、群晖容器及 launchd 自启仍需实机验证。
+截至 2026-12-25，72 项 pytest 测试和实际 Chrome 冒烟检查通过，Ruff、Python 编译和 JavaScript 语法检查通过。测试过程中有一项上游 Starlette TestClient 关于 httpx 的弃用提示，尚未影响测试执行。Windows、群晖容器及 launchd 自启仍需实机验证。
 
 测试覆盖价格证据门槛、拆票和未知费用拦截、比较条件、跨机场换乘、并发领取、超时恢复、策略变更、重传幂等、预算并发上限、HTTP 策略生命周期、持久化恢复及渠道参数。测试数据库全部在临时目录。
 
@@ -106,11 +137,9 @@ node --check flows/web/static/app.js
 - `flows/workflows/`：采集与结果处理、告警预览规则。
 - `flows/web/`：中心 HTTP API 与浏览器页面。
 - `flows/server.py`、`worker.py`、`standalone.py`：三个独立入口，使用 `python -m` 运行。
-- `docs/`：项目需求、调研、开发约定及更新记录。其他项目的银行流水、桌面启动器和多资料库说明仅保留本地，不同步到仓库。
+- [文档总目录](docs/README.md)按需求与方案、渠道调研、开发规范和历史记录分类。报价判定以[往返报价核验规则](docs/01-需求与方案/往返报价核验规则.md)为准。
 
-需求和数据源口径依次参考[项目需求书](docs/PROJECT_REQUESET.md)、[往返全费用复核](docs/往返机票全费用口径与数据源复核.md)及[首轮渠道调研](docs/机票数据源调研.md)。全费用复核覆盖旧调研中的单程拼接建议和旧预算；实现以复核后的口径为准。
-
-后续优先取得 SerpApi 双程明细、预订选项和销售页的同产品样本，再实现 Playwright 核验适配器与自动重点盯盘，接通飞书及价格历史。原调研中两张单程相加的建议已被最新的往返全费用复核文档替代。
+下一步用 PEK ⇄ HND 样本确认官方工具的往返产品和费用语义，再接入渠道调度与匹配提醒。飞书发送和手机锁屏提醒需分别验证。
 
 ## Git 同步
 
@@ -123,6 +152,6 @@ git fetch origin
 git status -sb
 ```
 
-切换开发设备前先保存、测试并提交推送，在另一设备通过 Git 拉取版本。GitHub 保存版本历史；群晖同步不能替代 Git，也不能用于多端同时读写 SQLite。详见 [Git 同步约定](docs/GitHub.md)。
+切换开发设备前先保存、测试并提交推送，在另一设备通过 Git 拉取版本。GitHub 保存版本历史；群晖同步不能替代 Git，也不能用于多端同时读写 SQLite。详见 [Git 同步约定](docs/03-开发规范/GitHub.md)。
 
 源码、测试、配置示例、依赖锁及项目文档进入仓库。本机 `common.env`、真实密钥、数据库、日志、运行状态、浏览器数据和虚拟环境不提交；各设备自行重建环境和本地配置。
