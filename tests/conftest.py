@@ -2,14 +2,19 @@ from datetime import datetime, timezone
 
 import pytest
 
+from flows.modules.channels import calendar_queries
 from flows.modules.config_loader import Context, Settings
 from flows.modules.models import Quote, Strategy
 from flows.modules.storage import Store
 
 
 @pytest.fixture
-def context(tmp_path):
-    return Context(tmp_path, Settings(database=tmp_path / "test.sqlite3", api_token="test-token", serpapi_enabled=True))
+def context(tmp_path, monkeypatch):
+    async def query(client, payload):
+        return []
+
+    monkeypatch.setitem(calendar_queries, "sample", query)
+    return Context(tmp_path, Settings(database=tmp_path / "test.sqlite3", api_token="test-token"))
 
 
 @pytest.fixture

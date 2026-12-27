@@ -8,7 +8,7 @@ from flows.workflows.results import complete
 def prepare(store, strategy, settings):
     sid = store.save_strategy(strategy)
     store.enqueue(sid, settings, manual=True)
-    store.heartbeat("node-a", ["serpapi"])
+    store.heartbeat("node-a", ["sample"])
     return sid, store.claim("node-a", settings)
 
 
@@ -27,7 +27,7 @@ def test_lease_exclusive_across_nodes(store, strategy, context):
     sid = store.save_strategy(strategy)
     assert len(store.enqueue(sid, context.settings, manual=True)) == 1
     for node in ("node-a", "node-b"):
-        store.heartbeat(node, ["serpapi"])
+        store.heartbeat(node, ["sample"])
     with ThreadPoolExecutor(2) as pool:
         results = list(pool.map(lambda node: store.claim(node, context.settings), ["node-a", "node-b"]))
     assert sum(result is not None for result in results) == 1

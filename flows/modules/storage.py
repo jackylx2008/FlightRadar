@@ -7,6 +7,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
+from flows.modules.channels import calendar_queries
 from flows.modules.models import Strategy
 
 
@@ -75,7 +76,7 @@ class Store:
         return strategy_id
 
     def enqueue(self, strategy_id, settings, manual=False):
-        if not settings.serpapi_enabled:
+        if not calendar_queries:
             return []
         now = time.time()
         with self.connect() as db:
@@ -95,7 +96,7 @@ class Store:
                 for destination in strategy.destinations:
                     for stay in range(strategy.min_stay, strategy.max_stay + 1):
                         task_id = uuid.uuid4().hex
-                        payload = {"channel": "serpapi", "kind": "calendar", "origin": origin,
+                        payload = {"channel": next(iter(calendar_queries)), "kind": "calendar", "origin": origin,
                                    "destination": destination, "stay": stay,
                                    "strategy": strategy.model_dump(mode="json")}
                         db.execute("INSERT INTO tasks(id,strategy_id,revision,payload,created,expires) "
@@ -122,7 +123,7 @@ class Store:
                        (settings.max_attempts, now))
 
     def claim(self, node, settings):
-        if not settings.serpapi_enabled:
+        if not calendar_queries:
             return None
         self.reap(settings)
         now = time.time()
@@ -132,7 +133,7 @@ class Store:
                 return None
             for row in db.execute("SELECT * FROM tasks WHERE state='queued' ORDER BY created"):
                 payload = json.loads(row["payload"])
-                if payload["channel"] not in json.loads(info["channels"]):
+                if payload["channel"] not in calendar_queries or payload["channel"] not in json.loads(info["channels"]):
                     continue
                 lease = uuid.uuid4().hex
                 db.execute("UPDATE tasks SET state='running',node=?,lease=?,lease_until=?,attempts=attempts+1 "
@@ -149,6 +150,8 @@ class Store:
                 raise ValueError("任务不存在")
             if task["state"] not in ("failed", "expired"):
                 raise ValueError("只能重试失败或过期任务")
+            if json.loads(task["payload"])["channel"] not in calendar_queries:
+                raise ValueError("该任务的采集渠道不可用")
             row = db.execute("SELECT * FROM strategies WHERE id=?", (task["strategy_id"],)).fetchone()
             strategy = Strategy.model_validate_json(row["body"])
             if row["revision"] != task["revision"] or not strategy.enabled:

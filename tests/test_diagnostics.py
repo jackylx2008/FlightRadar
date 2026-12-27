@@ -27,27 +27,27 @@ def test_timeout_and_budget_classification():
     assert classify_failure(ValueError('raw provider response')) == 'invalid_response'
 
 
-def test_no_key_node_has_actionable_wait_reason(context, strategy):
+def test_unsupported_node_has_actionable_wait_reason(context, strategy):
     app = create_app(context)
     store = app.state.store
     sid = store.save_strategy(strategy)
     store.enqueue(sid, context.settings)
-    store.heartbeat('no-key', [])
+    store.heartbeat('unsupported', [])
     with TestClient(app) as client:
         client.headers['Authorization'] = 'Bearer test-token'
         data = client.get('/api/status').json()
-        assert data['collection']['state'] == 'missing_key'
-        assert 'SERPAPI_KEY' in data['tasks'][0]['waiting_reason']
+        assert data['collection']['state'] == 'unavailable'
+        assert '不支持当前渠道' in data['tasks'][0]['waiting_reason']
         assert data['tasks'][0]['query']['origin'] == 'PEK'
         assert 'strategy' not in data['tasks'][0]
-        store.heartbeat('configured-node', ['serpapi'])
+        store.heartbeat('configured-node', ['sample'])
         assert client.get('/api/status').json()['collection']['state'] == 'ready'
 
 
 def test_retry_is_single_and_old_lease_invalid(store, strategy, context):
     sid = store.save_strategy(strategy)
     store.enqueue(sid, context.settings)
-    store.heartbeat('node-a', ['serpapi'])
+    store.heartbeat('node-a', ['sample'])
     task = store.claim('node-a', context.settings)
     complete(store, task['id'], 'node-a', task['lease'], [], 'budget_exhausted', context.settings)
     assert '预算已用尽' in store.snapshot(60)['tasks'][0]['error']
@@ -63,7 +63,7 @@ def test_retry_is_single_and_old_lease_invalid(store, strategy, context):
 def test_retry_rejects_changed_strategy(store, strategy, context):
     sid = store.save_strategy(strategy)
     store.enqueue(sid, context.settings)
-    store.heartbeat('node-a', ['serpapi'])
+    store.heartbeat('node-a', ['sample'])
     task = store.claim('node-a', context.settings)
     complete(store, task['id'], 'node-a', task['lease'], [], 'provider_auth', context.settings)
     strategy.enabled = False
@@ -80,20 +80,33 @@ def test_retry_api_auth_and_invalid_task(context):
 
 
 def test_discontinued_channel_never_queues_or_claims(context, strategy):
-    context.settings.serpapi_enabled = False
-    context.settings.serpapi_key = 'unused-test-key'
+    from flows.modules.channels import calendar_queries
+    calendar_queries.clear()
     app = create_app(context)
     store = app.state.store
     sid = store.save_strategy(strategy)
-    store.heartbeat('old-worker', ['serpapi'])
+    store.heartbeat('old-worker', ['sample'])
     assert store.enqueue(sid, context.settings, manual=True) == []
     assert store.claim('old-worker', context.settings) is None
     with TestClient(app) as client:
         client.headers['Authorization'] = 'Bearer test-token'
         response = client.get('/api/status').json()
         assert response['collection']['state'] == 'research'
-        assert '已停用' in response['collection']['message']
+        assert response['channels'] == []
         assert '公开接口调研中' in response['collection']['message']
         result = client.post(f'/api/strategies/{sid}/run', json={}).json()
         assert result['task_ids'] == []
         assert '尚未接通' in result['message']
+
+
+def test_removed_channel_cannot_retry(store, strategy, context, monkeypatch):
+    from flows.modules.channels import calendar_queries
+
+    sid = store.save_strategy(strategy)
+    store.enqueue(sid, context.settings)
+    store.heartbeat('node', ['sample'])
+    task = store.claim('node', context.settings)
+    complete(store, task['id'], 'node', task['lease'], [], 'query_timeout', context.settings)
+    monkeypatch.delitem(calendar_queries, 'sample')
+    with pytest.raises(ValueError, match='渠道不可用'):
+        store.retry_task(task['id'], context.settings)

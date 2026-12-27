@@ -27,8 +27,6 @@ class Settings(BaseModel):
     scheduler_seconds: int = Field(default=5, ge=1)
     monthly_request_budget: int = Field(default=200, ge=0)
     api_token: str = ""
-    serpapi_enabled: bool = False
-    serpapi_key: str = ""
     travelpayouts_token: str = Field(default="", repr=False)
     feishu_webhook: str = ""
     notification_dry_run: bool = True

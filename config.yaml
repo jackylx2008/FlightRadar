@@ -15,8 +15,6 @@ app:
   scheduler_seconds: 5
   monthly_request_budget: 200
   api_token: ${API_TOKEN:-}
-  serpapi_enabled: false
-  serpapi_key: ${SERPAPI_KEY:-}
   travelpayouts_token: ${TRAVELPAYOUTS_TOKEN:-}
   feishu_webhook: ${FEISHU_WEBHOOK:-}
   notification_dry_run: ${NOTIFICATION_DRY_RUN:-true}

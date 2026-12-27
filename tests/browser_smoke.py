@@ -21,7 +21,7 @@ def main():
     with tempfile.TemporaryDirectory() as folder, socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
-        context = Context(Path(folder), Settings(database=Path(folder) / "browser.sqlite3", serpapi_enabled=True))
+        context = Context(Path(folder), Settings(database=Path(folder) / "browser.sqlite3"))
         server = uvicorn.Server(uvicorn.Config(create_app(context), log_level="warning"))
         thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
         thread.start()
@@ -50,12 +50,8 @@ def main():
                 expect(page.locator("#strategies .pill")).to_have_text("已暂停")
                 page.get_by_role("button", name="恢复", exact=True).click()
                 expect(page.locator("#strategies .pill")).to_have_text("监控中")
-                page.get_by_role("button", name="立即查询", exact=True).click()
-                expect(page.locator("#tasks")).to_contain_text("等待可用节点")
                 page.reload()
                 expect(page.locator("#strategy-count")).to_have_text("1")
-                context.settings.serpapi_enabled = False
-                page.reload()
                 expect(page.locator("#collection-info")).to_contain_text("公开接口调研中")
                 page.get_by_role("button", name="立即查询", exact=True).click()
                 expect(page.locator("#message")).to_contain_text("自动采集尚未接通")

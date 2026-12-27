@@ -3,8 +3,8 @@ import asyncio
 
 import httpx
 
+from flows.modules.channels import calendar_queries
 from flows.modules.diagnostics import ChannelError, classify_failure
-from flows.modules.serpapi import calendar
 from logging_config import get_logger
 
 
@@ -12,7 +12,7 @@ async def run_worker(context):
     settings = context.settings
     logger = get_logger(__name__)
     headers = {"Authorization": f"Bearer {settings.api_token}"} if settings.api_token else {}
-    node = {"node_id": settings.node_id, "channels": ["serpapi"] if settings.serpapi_enabled and settings.serpapi_key else []}
+    node = {"node_id": settings.node_id, "channels": list(calendar_queries)}
     async with httpx.AsyncClient(base_url=settings.server_url, headers=headers, timeout=20) as server:
         async with httpx.AsyncClient(timeout=90) as external:
             async def heartbeat():
@@ -30,6 +30,9 @@ async def run_worker(context):
             try:
                 while True:
                     try:
+                        if not calendar_queries:
+                            await asyncio.sleep(settings.heartbeat_seconds)
+                            continue
                         if pending:
                             task_id, result = pending
                             response = await server.post(f"/api/tasks/{task_id}/result", json=result)
@@ -49,7 +52,8 @@ async def run_worker(context):
                                 if reserve.status_code == 429:
                                     raise ChannelError("budget_exhausted")
                                 reserve.raise_for_status()
-                                quotes = await calendar(external, settings.serpapi_key, task["payload"])
+                                payload = task["payload"]
+                                quotes = await calendar_queries[payload["channel"]](external, payload)
                                 result["quotes"] = [q.model_dump(mode="json") for q in quotes]
                             except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
                                 # 不存储外部异常正文，避免 URL 中的 API Key 泄露。

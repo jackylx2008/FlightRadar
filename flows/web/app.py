@@ -10,6 +10,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import Field
 
+from flows.modules.channels import calendar_queries
 from flows.modules.config_loader import Context
 from flows.modules.models import Model, Quote, Strategy
 from flows.modules.storage import Store
@@ -89,7 +90,7 @@ def create_app(context: Context):
 
     @app.post("/api/strategies/{strategy_id}/run", dependencies=protected)
     def run(strategy_id: str):
-        if not settings.serpapi_enabled:
+        if not calendar_queries:
             return {"task_ids": [], "message": "公开接口调研中，自动采集尚未接通"}
         try:
             return {"task_ids": store.enqueue(strategy_id, settings, manual=True)}
@@ -99,18 +100,17 @@ def create_app(context: Context):
     @app.get("/api/status", dependencies=protected)
     def status():
         result = store.snapshot(settings.offline_seconds)
-        result["channels"] = [{"name": "serpapi", "capability": "往返日历候选",
-                               "enabled": settings.serpapi_enabled,
-                               "verification": "已按用户要求停用；历史适配器仅保留源码"}]
+        result["channels"] = [{"name": name, "capability": "往返日历候选", "enabled": True}
+                              for name in calendar_queries]
         online_nodes = [node for node in result["nodes"] if node["online"]]
-        capable = [node for node in online_nodes if "serpapi" in json.loads(node["channels"])]
-        if not settings.serpapi_enabled:
-            capable = []
-            collection = {"state": "research", "message": "SerpApi 已停用。公开接口调研中，自动采集尚未接通"}
+        channel = next(iter(calendar_queries), None)
+        capable = [node for node in online_nodes if channel in json.loads(node["channels"])]
+        if not calendar_queries:
+            collection = {"state": "research", "message": "公开接口调研中，自动采集尚未接通"}
         elif capable:
             collection = {"state": "ready", "message": "采集节点已就绪，可查询往返日历候选"}
         elif online_nodes:
-            collection = {"state": "missing_key", "message": "采集节点在线，但未配置 SERPAPI_KEY；查询任务将等待"}
+            collection = {"state": "unavailable", "message": "采集节点在线，但不支持当前渠道；查询任务将等待"}
         else:
             collection = {"state": "offline", "message": "没有在线采集节点，请启动 Mac mini 采集服务"}
         result["collection"] = collection
